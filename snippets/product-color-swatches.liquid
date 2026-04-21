@@ -1,0 +1,130 @@
+{% comment %}
+  Product Color Swatches — Cross-Product Color Navigation
+  =========================================================
+  Renders circular color swatch buttons that navigate the customer to a different
+  product page (each color is a separate Shopify product). The active swatch is
+  highlighted, sold-out swatches show a diagonal strike-through.
+
+  USAGE
+  -----
+  Place this line wherever you want the swatches to appear in your product
+  section or template (e.g. sections/main-product.liquid):
+
+    {% render 'product-color-swatches', product: product %}
+
+  SETUP — Two options, choose one:
+  ---------------------------------
+
+  OPTION A · Collection method (recommended, pure Liquid, no JS fetch needed)
+  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  1. In Shopify Admin → Content → Metafields → Products, create:
+       • Namespace: custom  |  Key: color_group_collection  |  Type: Single line text
+         Value on each product: the handle of the collection that groups all colors
+         e.g. "hannah-top-colors"
+
+       • Namespace: custom  |  Key: swatch_color  |  Type: Single line text
+         Value: any valid CSS color  e.g. #d7295c  or  "raspberry"
+
+       • Namespace: custom  |  Key: color_name  |  Type: Single line text
+         Value: human-readable color label  e.g. "Raspberry"
+
+  2. Create one collection per style group (can be hidden / not in nav).
+       e.g. Title: "Hannah Top Colors"  →  Handle: hannah-top-colors
+
+  3. Add every color product of that style to the collection.
+
+  4. On each product set  color_group_collection = hannah-top-colors
+
+  OPTION B · Tag method (JS fetch — no extra collection required)
+  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  1. Tag every color product of a style with the same tag, e.g.
+       color-group:hannah-top
+     (You can still set swatch_color and color_name metafields for richer display.)
+
+  2. The included color-swatches.js will detect this tag and fetch siblings via
+     the Shopify Search API, then render them client-side.
+
+  Both options can coexist; Option A takes priority.
+{% endcomment %}
+
+{%- liquid
+  assign cs_show          = false
+  assign cs_products      = nil
+  assign cs_group_handle  = product.metafields.custom.color_group_collection | strip
+  assign cs_color_name    = product.metafields.custom.color_name | default: product.title
+  assign cs_group_tag     = ''
+
+  if cs_group_handle != blank
+    assign cs_collection = collections[cs_group_handle]
+    if cs_collection != blank and cs_collection.products_count > 0
+      assign cs_products = cs_collection.products
+      assign cs_show = true
+    endif
+  endif
+
+  unless cs_show
+    for _tag in product.tags
+      if _tag contains 'color-group:'
+        assign cs_group_tag = _tag
+        assign cs_show = true
+        break
+      endif
+    endfor
+  endunless
+-%}
+
+{%- if cs_show -%}
+  <div
+    class="product-color-swatches"
+    data-color-swatches
+    data-group-tag="{{ cs_group_tag | escape }}"
+    data-current-id="{{ product.id }}"
+  >
+    <p class="product-color-swatches__label">
+      Color:&nbsp;<span class="product-color-swatches__current-name" data-current-color-name>{{ cs_color_name }}</span>
+    </p>
+
+    <div class="product-color-swatches__row" role="list">
+
+      {%- if cs_products != nil -%}
+        {%- for sp in cs_products -%}
+          {%- liquid
+            assign sp_is_current    = false
+            if sp.id == product.id
+              assign sp_is_current = true
+            endif
+            assign sp_color_name    = sp.metafields.custom.color_name | default: sp.title
+            assign sp_color_value   = sp.metafields.custom.swatch_color
+            assign sp_available     = sp.available
+          -%}
+
+          <div class="product-color-swatches__item" role="listitem">
+            <a
+              href="{{ sp.url }}"
+              class="color-swatch{%- if sp_is_current %} color-swatch--active{%- endif -%}{%- unless sp_available %} color-swatch--sold-out{%- endunless -%}"
+              data-color-name="{{ sp_color_name | escape }}"
+              title="{{ sp_color_name | escape }}"
+              aria-label="{{ sp_color_name | escape }}{% if sp_is_current %} — currently viewing{% endif %}{% unless sp_available %} — sold out{% endunless %}"
+              {% if sp_is_current %}aria-current="page"{% endif %}
+            >
+              <span class="color-swatch__circle">
+                {%- if sp_color_value != blank -%}
+                  <span class="color-swatch__fill" style="background-color:{{ sp_color_value | escape }};"></span>
+                {%- elsif sp.featured_image -%}
+                  <span class="color-swatch__fill" style="background-image:url('{{ sp.featured_image | image_url: width: 80 }}');background-size:cover;background-position:center;"></span>
+                {%- else -%}
+                  <span class="color-swatch__fill color-swatch__fill--initials">{{ sp_color_name | slice: 0, 2 | upcase }}</span>
+                {%- endif -%}
+              </span>
+            </a>
+          </div>
+
+        {%- endfor -%}
+      {%- else -%}
+        {{- '<!-- color-swatches.js will populate swatches for tag: ' | append: cs_group_tag | append: ' -->' -}}
+        <div class="product-color-swatches__row--js-loading" aria-hidden="true"></div>
+      {%- endif -%}
+
+    </div>
+  </div>
+{%- endif -%}
