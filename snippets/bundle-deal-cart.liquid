@@ -1,0 +1,133 @@
+{% comment %}
+  Bundle Deal — Cart Upsell Widget
+  ==================================
+  Renders a bundle upsell block inside the cart page or cart drawer. When a
+  product that belongs to a bundle is in the cart but its companion products
+  are NOT, the widget prompts the customer to add the missing items.
+
+  USAGE
+  -----
+  Place inside your cart template or cart drawer section, e.g.:
+
+    {% render 'bundle-deal-cart' %}
+
+  No arguments needed — the snippet loops cart items automatically.
+
+  SETUP
+  -----
+  Same metafields as bundle-deal.liquid (custom.bundle_products, etc.).
+  The snippet reads each cart line item's product metafields to find bundles.
+
+  NOTES
+  -----
+  • Only shows if at least one cart item has bundle companions that are absent
+    from the current cart.
+  • Each missing companion shows an "Add" button (AJAX).
+  • Include bundle-deal.js and bundle-deal.css in your theme layout.
+{% endcomment %}
+
+{%- liquid
+  assign cbd_show_widget = false
+  assign cbd_shown_ids   = ''
+
+  for line in cart.items
+    assign companions = line.product.metafields.custom.bundle_products.value
+    if companions == blank or companions.size == 0
+      continue
+    endif
+
+    for cp in companions
+      assign cp_in_cart = false
+      for cart_line in cart.items
+        if cart_line.product_id == cp.id
+          assign cp_in_cart = true
+          break
+        endif
+      endfor
+
+      unless cp_in_cart
+        assign cbd_show_widget = true
+        break
+      endunless
+    endfor
+
+    if cbd_show_widget
+      break
+    endif
+  endfor
+-%}
+
+{%- if cbd_show_widget -%}
+  <div class="bundle-deal-cart" data-bundle-deal-cart>
+    <h3 class="bundle-deal-cart__title">Complete your bundle</h3>
+
+    <ul class="bundle-deal-cart__list" role="list">
+      {%- for line in cart.items -%}
+        {%- liquid
+          assign companions = line.product.metafields.custom.bundle_products.value
+          if companions == blank or companions.size == 0
+            continue
+          endif
+        -%}
+
+        {%- for cp in companions -%}
+          {%- liquid
+            assign cp_in_cart  = false
+            assign cp_shown    = false
+
+            for cart_line in cart.items
+              if cart_line.product_id == cp.id
+                assign cp_in_cart = true
+                break
+              endif
+            endfor
+
+            assign cp_id_str = cp.id | append: '|'
+            if cbd_shown_ids contains cp_id_str
+              assign cp_shown = true
+            endif
+          -%}
+
+          {%- unless cp_in_cart or cp_shown -%}
+            {%- liquid
+              assign cbd_shown_ids = cbd_shown_ids | append: cp.id | append: '|'
+              assign cp_var = cp.selected_or_first_available_variant
+            -%}
+
+            <li class="bundle-deal-cart__item">
+              {%- if cp.featured_image -%}
+                <span class="bundle-deal-cart__img-wrap" aria-hidden="true">
+                  <img
+                    src="{{ cp.featured_image | image_url: width: 64 }}"
+                    alt="{{ cp.featured_image.alt | escape }}"
+                    width="64"
+                    height="64"
+                    loading="lazy"
+                  >
+                </span>
+              {%- endif -%}
+
+              <span class="bundle-deal-cart__info">
+                <span class="bundle-deal-cart__item-title">{{ cp.title | escape }}</span>
+                {%- if cp_var.title != 'Default Title' -%}
+                  <span class="bundle-deal-cart__item-variant">{{ cp_var.title | escape }}</span>
+                {%- endif -%}
+                <span class="bundle-deal-cart__item-price">{{ cp_var.price | money }}</span>
+              </span>
+
+              <button
+                type="button"
+                class="bundle-deal-cart__add-btn"
+                data-bundle-cart-add="{{ cp_var.id }}"
+                aria-label="Add {{ cp.title | escape }} to cart"
+                {%- unless cp_var.available %} disabled{%- endunless -%}
+              >
+                {%- if cp_var.available -%}+ Add{%- else -%}Sold out{%- endif -%}
+              </button>
+            </li>
+          {%- endunless -%}
+        {%- endfor -%}
+      {%- endfor -%}
+    </ul>
+  </div>
+{%- endif -%}

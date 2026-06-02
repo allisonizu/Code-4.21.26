@@ -1,0 +1,163 @@
+{% comment %}
+  Bundle Deal — Product Page Widget
+  ===================================
+  Renders a "bundle" section on the product page that lets customers add the
+  current product plus one or more companion products to the cart in one click.
+
+  USAGE
+  -----
+  Place in your product section or template (e.g. sections/main-product.liquid):
+
+    {% render 'bundle-deal', product: product %}
+
+  SETUP — Metafields (Shopify Admin → Content → Metafields → Products)
+  ----------------------------------------------------------------------
+  1. Namespace: custom  |  Key: bundle_products  |  Type: Product (list)
+     Value: select the companion products that form this bundle.
+
+  2. Namespace: custom  |  Key: bundle_title  |  Type: Single line text  (optional)
+     Value: heading shown above the widget, e.g. "Frequently Bought Together"
+     Defaults to "Bundle & Save" if blank.
+
+  3. Namespace: custom  |  Key: bundle_savings_text  |  Type: Single line text  (optional)
+     Value: a short note shown under the heading, e.g. "Save when you shop the set"
+     Leave blank to hide.
+
+  NOTES
+  -----
+  • The current product is always the first item (pre-checked, not removable).
+  • Each companion product shows a checkbox — only checked products are added.
+  • All items are added to the cart via the AJAX Cart API in a single request.
+  • Include bundle-deal.js and bundle-deal.css in your theme layout or section.
+{% endcomment %}
+
+{%- liquid
+  assign bd_companions = product.metafields.custom.bundle_products.value
+  assign bd_show       = false
+
+  if bd_companions != blank and bd_companions.size > 0
+    assign bd_show = true
+  endif
+-%}
+
+{%- if bd_show -%}
+  {%- liquid
+    assign bd_title         = product.metafields.custom.bundle_title | default: 'Bundle & Save'
+    assign bd_savings_text  = product.metafields.custom.bundle_savings_text
+    assign bd_current_var   = product.selected_or_first_available_variant
+  -%}
+
+  <div
+    class="bundle-deal"
+    data-bundle-deal
+    data-current-variant="{{ bd_current_var.id }}"
+    data-current-price="{{ bd_current_var.price }}"
+  >
+    <div class="bundle-deal__header">
+      <h2 class="bundle-deal__title">{{ bd_title | escape }}</h2>
+      {%- if bd_savings_text != blank -%}
+        <p class="bundle-deal__savings-text">{{ bd_savings_text | escape }}</p>
+      {%- endif -%}
+    </div>
+
+    <ul class="bundle-deal__items" role="list">
+
+      {{- '<!-- Current product (always included) -->' -}}
+      <li class="bundle-deal__item bundle-deal__item--current">
+        <label class="bundle-deal__item-label bundle-deal__item-label--checked">
+          <input
+            class="bundle-deal__checkbox"
+            type="checkbox"
+            checked
+            disabled
+            aria-label="{{ product.title | escape }} — included"
+          >
+          <span class="bundle-deal__item-image-wrap" aria-hidden="true">
+            {%- if product.featured_image -%}
+              <img
+                src="{{ product.featured_image | image_url: width: 80 }}"
+                alt="{{ product.featured_image.alt | escape }}"
+                width="80"
+                height="80"
+                loading="lazy"
+              >
+            {%- endif -%}
+          </span>
+          <span class="bundle-deal__item-info">
+            <span class="bundle-deal__item-title">{{ product.title | escape }}</span>
+            {%- if bd_current_var.title != 'Default Title' -%}
+              <span class="bundle-deal__item-variant">{{ bd_current_var.title | escape }}</span>
+            {%- endif -%}
+            <span class="bundle-deal__item-price" data-bundle-current-price>
+              {{ bd_current_var.price | money }}
+            </span>
+          </span>
+        </label>
+      </li>
+
+      {%- for bp in bd_companions -%}
+        {%- liquid
+          assign bp_var = bp.selected_or_first_available_variant
+        -%}
+        <li
+          class="bundle-deal__item"
+          data-bundle-item
+          data-variant-id="{{ bp_var.id }}"
+          data-price="{{ bp_var.price }}"
+        >
+          <label class="bundle-deal__item-label">
+            <input
+              class="bundle-deal__checkbox"
+              type="checkbox"
+              name="bundle_item[]"
+              value="{{ bp_var.id }}"
+              data-bundle-checkbox
+              {%- unless bp_var.available %} disabled{%- endunless -%}
+              aria-label="{{ bp.title | escape }}{% unless bp_var.available %} — sold out{% endunless %}"
+            >
+            <span class="bundle-deal__item-image-wrap" aria-hidden="true">
+              {%- if bp.featured_image -%}
+                <img
+                  src="{{ bp.featured_image | image_url: width: 80 }}"
+                  alt="{{ bp.featured_image.alt | escape }}"
+                  width="80"
+                  height="80"
+                  loading="lazy"
+                >
+              {%- endif -%}
+            </span>
+            <span class="bundle-deal__item-info">
+              <span class="bundle-deal__item-title">{{ bp.title | escape }}</span>
+              {%- if bp_var.title != 'Default Title' -%}
+                <span class="bundle-deal__item-variant">{{ bp_var.title | escape }}</span>
+              {%- endif -%}
+              <span class="bundle-deal__item-price">
+                {%- unless bp_var.available -%}
+                  <span class="bundle-deal__sold-out">Sold out</span>
+                {%- else -%}
+                  {{ bp_var.price | money }}
+                {%- endunless -%}
+              </span>
+            </span>
+          </label>
+        </li>
+      {%- endfor -%}
+
+    </ul>
+
+    <div class="bundle-deal__footer">
+      <p class="bundle-deal__total">
+        Total:&nbsp;<span class="bundle-deal__total-price" data-bundle-total>{{ bd_current_var.price | money }}</span>
+      </p>
+
+      <button
+        type="button"
+        class="bundle-deal__btn"
+        data-bundle-add-btn
+        aria-live="polite"
+      >
+        Add bundle to cart
+      </button>
+    </div>
+  </div>
+{%- endif -%}
